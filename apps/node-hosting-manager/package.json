@@ -20,6 +20,15 @@
   ],
   "keywords": [],
   "author": "Bintan <hello@bintvn.com> (https://bintvn.com/)",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bintvn/node-hosting-manager.git"
+  },
+  "homepage": "https://github.com/bintvn/node-hosting-manager",
+  "bugs": {
+    "url": "https://github.com/bintvn/node-hosting-manager/issues"
+  },
   "type": "module",
   "dependencies": {
     "commander": "^15.1.0",

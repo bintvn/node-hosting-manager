@@ -1,9 +1,8 @@
 import createApp from '../app.js';
-import createConfig from '../config.js';
+import { type Config } from '../config.js';
 
-const serve = async () => {
+const serve = async (config: Config) => {
   try {
-    const config = createConfig();
     const app = createApp(config);
 
     await app.listen();

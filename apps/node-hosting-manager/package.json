@@ -1,0 +1,31 @@
+{
+  "name": "@node-hosting-manager-monorepo/node-hosting-manager",
+  "version": "0.0.0",
+  "description": "A self-hosted Node.js web hosting control panel for managing servers, domains, websites, and user accounts.",
+  "bin": {
+    "nhm": "./dist/index.js"
+  },
+  "main": "./dist/index.js",
+  "scripts": {
+    "build": "bun typecheck && bun clean && tsc",
+    "clean": "node -e \"for (const d of ['dist']) require('node:fs').rmSync(d, { recursive: true, force: true })\"",
+    "dev": "pantau --entry src/index.ts --watch src --NODE_ENV=development",
+    "release": "bun run build && node script/release.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "files": [
+    "CHANGELOG.md",
+    "dist",
+    "public"
+  ],
+  "keywords": [],
+  "author": "Bintan <hello@bintvn.com> (https://bintvn.com/)",
+  "type": "module",
+  "dependencies": {
+    "commander": "^15.1.0",
+    "minahasa": "^0.0.15"
+  },
+  "devDependencies": {
+    "pantau": "^0.1.0"
+  }
+}

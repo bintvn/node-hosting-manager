@@ -1,0 +1,22 @@
+{
+  "name": "node-hosting-manager-monorepo",
+  "version": "0.0.0",
+  "description": "",
+  "private": true,
+  "scripts": {
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "workspaces": [
+    "apps/*"
+  ],
+  "keywords": [],
+  "author": "Bintan <hello@bintvn.com> (https://bintvn.com/)",
+  "type": "module",
+  "devDependencies": {
+    "@types/bun": "^1.5.0",
+    "@types/node": "^26.6.12",
+    "prettier": "^3.10.3",
+    "typescript": "^7.1.2"
+  }
+}

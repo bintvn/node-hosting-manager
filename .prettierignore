@@ -1,0 +1,8 @@
+node_modules
+dist
+coverage
+.minahasa
+.temp
+package-lock.json
+public
+/apps/node-hosting-manager/release

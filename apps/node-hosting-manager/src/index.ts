@@ -3,9 +3,9 @@
 import { Command } from 'commander';
 import pkg from '../package.json' with { type: 'json' };
 import serve from './commands/serve.js';
-import { createConfig } from './config.js';
+import { createConfig } from './core/config.js';
 import { existsSync } from 'fs';
-import setup from './setup.js';
+import setup from './commands/setup.js';
 
 (async () => {
   try {

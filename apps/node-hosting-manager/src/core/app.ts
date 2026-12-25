@@ -18,8 +18,6 @@ const createApp = (config: Config) => {
     console.log(`Node Hosting Manager is Listening on http://${config.host}:${port}`);
   });
 
-  app.on('shutdown', () => {});
-
   return app;
 };
 

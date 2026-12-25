@@ -1,5 +1,5 @@
 import { intro, outro, text, confirm, isCancel, cancel } from '@clack/prompts';
-import type { Config } from './config.js';
+import type { Config } from '../core/config.js';
 import { writeFile } from 'node:fs/promises';
 import { mkdir } from 'node:fs/promises';
 

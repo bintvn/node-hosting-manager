@@ -1,5 +1,5 @@
-import createApp from '../app.js';
-import { type Config } from '../config.js';
+import createApp from '../core/app.js';
+import { type Config } from '../core/config.js';
 
 const serve = async (config: Config) => {
   try {

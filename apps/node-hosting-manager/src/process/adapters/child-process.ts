@@ -247,11 +247,11 @@ export class ChildProcessAdapter implements ProcessAdapter {
     await Promise.allSettled(
       records.map((record) =>
         this.runExclusive(record, async () => {
-          await this.stopInternal(record, record.spec.stopTimeoutMs);
           await record.logStore.close();
         }),
       ),
     );
+    this.apps.clear();
   }
 
   private getAppOrThrow(id: string): ManagedApp {

@@ -8,6 +8,14 @@ import { createProcessAdapter } from '../process/resolve.js';
 const serve = async (config: Config, publicDir: string) => {
   await db.initialize();
   const repositories = createRepositories(db.getConnection());
+
+  const localServer = repositories.servers.findLocal();
+  const admins = repositories.users.list({ role: 'admin' });
+  if (localServer === null || admins.length === 0) {
+    console.error('Database belum ada server lokal dan/atau user admin. Jalankan `nhm setup` terlebih dahulu.');
+    process.exit(1);
+  }
+
   const processAdapter = createProcessAdapter({ configDirPath: config.configDirPath });
   const appService = createAppService({
     db,

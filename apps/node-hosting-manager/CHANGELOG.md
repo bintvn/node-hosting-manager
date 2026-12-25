@@ -19,6 +19,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - REST API layer (`src/core/api/`) with JSON envelope and cookie helpers (`http.ts`), Zod v4 schemas with OpenAPI metadata (`x-minahasa-model`, `API_SECURITY`, `ERROR_RESPONSES_PUBLIC`, `ERROR_RESPONSES_PROTECTED` in `schemas.ts`), auth context (`context.ts`), mappers (`mappers.ts`), and SSE log streaming (`streamAppLogsSse` in `sse.ts`).
 - Auth, admin, and client routers (`src/core/routers/`), including username/email login, logout, session (`nhm_session` cookie / `Authorization: Bearer`) and `X-API-Key` authentication, client API key CRUD/revoke, app CRUD and lifecycle/log endpoints, secret env masking and reveal, domain CRUD, deployments, reconciliation, and audit logs.
 - OpenAPI specification exposing auth, admin, and client routes with Zod request/response validation.
+- Interactive `nhm setup` wizard with host/port prompts (defaults from existing config), admin username/email/password (minimum 12 characters with confirmation), and idempotent seeding of the local server (`is_local: 1`) plus the first admin user (scrypt hash); config written with `0600` and existing admins are never overwritten. Core flow verified with `.temp/test-setup-seed.mjs` on Node & Bun after `bun run build`; interactive TTY automation not available.
+
+### Changed
+
+- `nhm serve` sekarang gagal cepat dengan pesan jelas dan exit code 1 (sebelumnya 0) bila konfigurasi belum ada atau database belum memiliki server lokal dan user admin; jalankan `nhm setup` terlebih dahulu. Dicek lewat `.temp/test-serve-preflight.mjs` pada Node & Bun.
+
+- `nhm service install|uninstall|status` command plus `src/core/service.ts`: Windows scheduled task ONSTART + `/RL HIGHEST` (replaces the old supervisor-only boot task) and Linux systemd system scope `/etc/systemd/system/nhm.service` (`WantedBy=multi-user.target`, `Restart=on-failure`, `Environment=NHM_CONFIG_DIR`) for daemon `nhm serve` persistence. Install/uninstall idempotent. Verified with `.temp/test-service.mjs` on Node & Bun.
+
+- `child-process.dispose()` diubah: tidak lagi memanggil `stopInternal()` (tidak mematikan aplikasi produksi), hanya menutup log store dan menghapus dari tracking map. `windows-supervisor.dispose()` (hanya close log socket) dan `systemd.dispose()` (no-op) sudah benar. Dicek lewat `.temp/test-dispose.mjs` pada Node & Bun.
 
 ### Fixed
 

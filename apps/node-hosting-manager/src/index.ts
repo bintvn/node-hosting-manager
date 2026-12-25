@@ -5,6 +5,7 @@ import pkg from '../package.json' with { type: 'json' };
 import serve from './commands/serve.js';
 import { existsSync } from 'fs';
 import setup from './commands/setup.js';
+import service, { type ServiceAction } from './commands/service.js';
 import { createConfig, defaultConfig } from './core/config.js';
 import { join } from 'path';
 import { runWindowsSupervisorWorker } from './process/adapters/index.js';
@@ -32,7 +33,7 @@ const publicDir = join(import.meta.dirname, '..', 'public');
         if (!existsSync(config.configFilePath)) {
           console.error('Please run `nhm setup` first to configure host, port, etc.');
 
-          process.exit(0);
+          process.exit(1);
         }
 
         await serve(config, publicDir);
@@ -43,6 +44,18 @@ const publicDir = join(import.meta.dirname, '..', 'public');
       .description('Setup NHM')
       .action(async () => {
         await setup(defaultConfig, pkg.version);
+      });
+
+    program
+      .command('service')
+      .description('Manage NHM service persistence (boot/daemon for nhm serve)')
+      .requiredOption('--action <install|uninstall|status>', 'Service action')
+      .option('--config-dir <dir>', 'NHM configuration directory')
+      .action(async (options: { action: string; configDir?: string }) => {
+        await service({
+          action: options.action as ServiceAction,
+          configDir: options.configDir,
+        });
       });
 
     program

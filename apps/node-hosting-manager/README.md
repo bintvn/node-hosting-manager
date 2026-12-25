@@ -2,7 +2,7 @@
 
 A cross-platform, self-hosted Node.js web hosting control panel and CLI (`nhm`) for managing servers, domains, websites, Node.js applications, and user accounts.
 
-> **Status:** Under active development. Phases 1–6 are complete and verified (`src/process/`, `src/core/db/`, `src/core/services/`, `src/core/api/`, auth/admin/client routers, and `src/core/app.ts` / `src/commands/serve.ts`). CLI setup wiring (`nhm setup`, daemon/boot task integration) and frontend integrations are next on the roadmap.
+> **Status:** Under active development. Phases 1–7 are complete and verified (`src/process/`, `src/core/db/`, `src/core/services/`, `src/core/api/`, auth/admin/client routers, `src/core/app.ts`, `src/commands/serve.ts`, `src/commands/setup.ts`, `src/core/setup.ts`, `src/core/service.ts`, `src/commands/service.ts`). Frontend integration is next on the roadmap.
 
 ## Current Status
 
@@ -46,7 +46,7 @@ A cross-platform, self-hosted Node.js web hosting control panel and CLI (`nhm`) 
 - \[x\] Service layer and `desired_state` reconciliation on startup
 - \[x\] REST API and Server-Sent Events (SSE) live log streaming endpoints (`Minahasa.js`, Zod v4, OpenAPI 3.2.1)
 - \[x\] Authentication, sessions / API keys, and role-based access control
-- \[ \] CLI integration (`nhm setup`, `nhm serve`, and boot task/service wiring)
+- [x] CLI integration (`nhm setup`, `nhm serve`, `nhm service install|uninstall|status`, and boot task/service wiring)
 - \[ \] Frontend integration (`apps/dashboard` and `apps/client`)
 - \[ \] Reverse proxy, domain, and TLS management
 - \[ \] `launchd` / `launchd-user` adapter support for macOS
@@ -85,8 +85,11 @@ npm i -g node-hosting-manager
 ```bash
 nhm -v     # Version check
 nhm -h     # See available commands
-nhm setup  # Configure host, port, and initial settings before starting
-nhm serve  # Start the server
+nhm setup  # Run interactive setup wizard (host, port, admin account, seed local server)
+nhm service install  # Install nhm serve as boot-time daemon (Windows ONSTART / Linux systemd system scope)
+nhm service uninstall  # Remove boot-time daemon
+nhm service status  # Check if boot-time daemon is installed
+nhm serve  # Start the server (fails fast if not yet set up)
 ```
 
 ## Development
@@ -153,7 +156,9 @@ bun dev
 ```text
 apps/node-hosting-manager/src/
 ├── commands/
-│   └── serve.ts                          # Wires DB, repos, adapter, appService, app, reconcile & shutdown
+│   ├── serve.ts                          # Wires DB, repos, adapter, appService, app, reconcile & shutdown
+│   ├── setup.ts                          # Interactive setup wizard + idempotent DB seed (local server + admin user)
+│   └── service.ts                        # nhm service install|uninstall|status (boot-time daemon for nhm serve)
 ├── core/
 │   ├── app.ts                            # Minahasa app, OpenAPI spec, static assets & router-level auth/RBAC
 │   ├── api/
@@ -184,6 +189,8 @@ apps/node-hosting-manager/src/
 │   │       ├── app-env-vars.ts
 │   │       ├── deployments.ts
 │   │       └── audit-logs.ts
+│   ├── service.ts                        # Boot-time persistence: Windows schtasks ONSTART + /RL HIGHEST, Linux systemd system scope
+│   ├── setup.ts                          # Core setup seeding logic (local server, admin user, config write)
 │   └── services/
 │       ├── index.ts                      # Barrel exports for AppService, spec helpers & errors
 │       ├── errors.ts                     # Domain ServiceError hierarchy & isServiceError guard

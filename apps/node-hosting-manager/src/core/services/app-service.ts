@@ -528,6 +528,21 @@ export const createAppService = (deps: AppServiceDependencies): AppService => {
       throw new AppValidationError('Stop "timeoutMs" must be a non-negative finite number.');
     }
 
+    const statuses = await processAdapter.list();
+    const existingStatus = statuses.find((item) => item.id === app.id);
+
+    if (existingStatus === undefined) {
+      db.transaction(() => {
+        repositories.apps.update(app.id, { desiredState: 'stopped' });
+        writeAuditLog('app.stop', app.id, options?.actorUserId, {
+          timeoutMs,
+          unregistered: true,
+        });
+      });
+
+      return createUnregisteredStatus(app.id);
+    }
+
     await processAdapter.stop(app.id, timeoutMs);
 
     db.transaction(() => {

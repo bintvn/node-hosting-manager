@@ -1,4 +1,3 @@
-import adminRouter from './admin/index.router.js';
-import clientRouter from './client/index.router.js';
-
-export { adminRouter, clientRouter };
+export { createAdminRouters } from './admin/index.js';
+export { createAuthRouter } from './auth.router.js';
+export { createClientRouters } from './client/index.js';

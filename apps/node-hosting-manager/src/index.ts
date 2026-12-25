@@ -6,6 +6,9 @@ import serve from './commands/serve.js';
 import { existsSync } from 'fs';
 import setup from './commands/setup.js';
 import { createConfig, defaultConfig } from './core/config.js';
+import { join } from 'path';
+
+const publicDir = join(import.meta.dirname, '..', 'public');
 
 (async () => {
   try {
@@ -31,7 +34,7 @@ import { createConfig, defaultConfig } from './core/config.js';
           process.exit(0);
         }
 
-        await serve(config);
+        await serve(config, publicDir);
       });
 
     program

@@ -1,18 +1,19 @@
 import { Minahasa } from 'minahasa';
 import type { Config } from './config.js';
 import { join } from 'node:path';
-import router from './router.js';
+import type { DB } from './db.js';
+import { adminRouter, clientRouter } from './routers/index.js';
 
-const createApp = (config: Config) => {
+const createApp = (config: Config, _db: DB, publicDir: string) => {
   const app = new Minahasa({
     host: config.host,
     port: config.port,
   });
 
-  app.serveDir('/', join(import.meta.dirname, '..', 'public', 'dashboard'));
-  app.serveDir('/client', join(import.meta.dirname, '..', 'public', 'client'));
-
-  app.router.add(router, '/api');
+  app.router.add(adminRouter, '/api/admin');
+  app.router.add(clientRouter, '/api/client');
+  app.serveDir('/client', join(publicDir, 'client'));
+  app.serveDir('/', join(publicDir, 'dashboard'));
 
   app.on('ready', (port) => {
     console.log(`Node Hosting Manager is Listening on http://${config.host}:${port}`);

@@ -11,6 +11,7 @@
     "clean": "node -e \"for (const d of ['dist']) require('node:fs').rmSync(d, { recursive: true, force: true })\"",
     "dev": "pantau --entry src/index.ts --watch src --NODE_ENV=development",
     "dev:serve": "pantau --entry src/index.ts --watch src --NODE_ENV=development -- serve",
+    "dev:setup": "pantau --entry src/index.ts --watch src --NODE_ENV=development -- setup",
     "release": "bun run build && node script/release.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },

@@ -69,7 +69,7 @@ nhm serve  # Start the server
 Clone the monorepo and install workspace dependencies with Bun:
 
 ```bash
-git clone [https://github.com/bintvn/node-hosting-manager.git](https://github.com/bintvn/node-hosting-manager.git)
+git clone https://github.com/bintvn/node-hosting-manager.git
 cd node-hosting-manager
 bun install
 ```

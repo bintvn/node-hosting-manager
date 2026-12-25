@@ -20,8 +20,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Aligned `LogOptions.signal` with `exactOptionalPropertyTypes` (`AbortSignal | undefined`) and removed an unnecessary `AsyncIterable<LogEntry>` type assertion in `windows-supervisor-worker`.
-- Hardened process spec validation, adapter resolution, and Windows directory ACLs (`icacls`).
 - Updated `README.md` with current process adapter status, module layout, and roadmap.
+
+### Security
+
+- Hardened process spec validation, adapter resolution, and Windows directory ACLs (`icacls`).
 
 ## [0.0.0] - 2026-12-25
 

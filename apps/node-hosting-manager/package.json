@@ -1,6 +1,6 @@
 {
   "name": "@node-hosting-manager-monorepo/node-hosting-manager",
-  "version": "0.0.1",
+  "version": "0.0.0",
   "description": "A self-hosted Node.js web hosting control panel for managing servers, domains, websites, and user accounts.",
   "bin": {
     "nhm": "./dist/index.js"

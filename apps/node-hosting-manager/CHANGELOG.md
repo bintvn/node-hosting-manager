@@ -10,21 +10,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `since` timestamp parsing, validation, and filtering in `AppLogStore`, plus RPC forwarding and validation in the Windows supervisor client and worker.
+- Minimal `.env` file parser (`utils/env-file.ts`) with fail-fast read errors and consistent `spec.envFilePath` support across `child-process` and `windows-supervisor-worker` (inline env overrides file values).
+- Shared `writeJsonAtomic` helper (`utils/atomic-json.ts`) used by both Windows supervisor client and worker.
 
 ### Fixed
 
 - Case-insensitive Windows environment variable merging in `buildChildEnv`.
 - Unhandled auto-restart rejections in `child-process` and `windows-supervisor-worker` with failure logging.
 - `AppLogStore` edge cases: numeric `tail` sanitization, skipping disk reads when aborted or closed, and guarding log rotation with `sizeBytes > 0`.
+- Included `stdout` in non-zero command errors in `utils/exec.ts`.
+- `child-process` `stopInternal()` timeout handling when `waitForProcessExit` returns `false`.
+- Per-entry error isolation in `windows-supervisor-worker` `loadPersistedApps()`.
+- `systemd` `systemctl show --timestamp=utc`, sub-second `sinceMs` filtering via `__REALTIME_TIMESTAMP`, and `journalctl` `stderr`/exit code checks.
 
 ### Changed
 
 - Aligned `LogOptions.signal` with `exactOptionalPropertyTypes` (`AbortSignal | undefined`) and removed an unnecessary `AsyncIterable<LogEntry>` type assertion in `windows-supervisor-worker`.
+- Standardized `remove()` to be idempotent across `child-process`, `windows-supervisor` (including `removeOffline()`), and `systemd`.
 - Updated `README.md` with current process adapter status, module layout, and roadmap.
 
 ### Security
 
 - Hardened process spec validation, adapter resolution, and Windows directory ACLs (`icacls`).
+- Blocked Windows reserved device names (`con`, `prn`, `aux`, `nul`, `com1`–`com9`, `lpt1`–`lpt9`) in `validators.ts`.
 
 ## [0.0.0] - 2026-12-25
 

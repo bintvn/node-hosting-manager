@@ -4,6 +4,30 @@ import type { AppProcessSpec } from './types.js';
 const APP_ID_REGEX = /^[a-z0-9][a-z0-9_-]{0,48}$/;
 const ENV_KEY_REGEX = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const SYSTEM_USER_REGEX = /^[a-z_][a-z0-9_-]{0,31}$/;
+const WINDOWS_RESERVED_APP_IDS = new Set<string>([
+  'con',
+  'prn',
+  'aux',
+  'nul',
+  'com1',
+  'com2',
+  'com3',
+  'com4',
+  'com5',
+  'com6',
+  'com7',
+  'com8',
+  'com9',
+  'lpt1',
+  'lpt2',
+  'lpt3',
+  'lpt4',
+  'lpt5',
+  'lpt6',
+  'lpt7',
+  'lpt8',
+  'lpt9',
+]);
 
 export class ProcessSpecValidationError extends Error {
   override readonly name = 'ProcessSpecValidationError';
@@ -12,12 +36,18 @@ export class ProcessSpecValidationError extends Error {
 const hasNullByte = (value: string): boolean => value.includes('\0');
 const hasLineBreakOrNull = (value: string): boolean => /[\0\r\n]/.test(value);
 
-export const isValidAppId = (id: string): boolean => APP_ID_REGEX.test(id);
+export const isValidAppId = (id: string): boolean =>
+  APP_ID_REGEX.test(id) && !WINDOWS_RESERVED_APP_IDS.has(id);
 
 export const assertValidAppId = (id: string): void => {
-  if (!isValidAppId(id)) {
+  if (!APP_ID_REGEX.test(id)) {
     throw new ProcessSpecValidationError(
       `Invalid app id "${id}". Must match ${APP_ID_REGEX.source}.`,
+    );
+  }
+  if (WINDOWS_RESERVED_APP_IDS.has(id)) {
+    throw new ProcessSpecValidationError(
+      `Invalid app id "${id}". Reserved Windows device names are not allowed.`,
     );
   }
 };

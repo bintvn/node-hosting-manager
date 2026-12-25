@@ -10,6 +10,7 @@ import type {
   ProcessState,
   ProcessStatus,
 } from '../types.js';
+import { readEnvFile } from '../utils/env-file.js';
 import { AppLogStore } from '../utils/log-store.js';
 import { assertValidAppId, assertValidSpec } from '../validators.js';
 
@@ -56,18 +57,14 @@ const BASE_ENV_KEYS = new Set([
   'TZ',
 ]);
 
-export const buildChildEnv = (appEnv: Readonly<Record<string, string>>): NodeJS.ProcessEnv => {
+export const buildChildEnv = (
+  appEnv: Readonly<Record<string, string>>,
+  envFile?: Readonly<Record<string, string>> | undefined,
+): NodeJS.ProcessEnv => {
   const env: NodeJS.ProcessEnv = {};
   const winKeyMap = process.platform === 'win32' ? new Map<string, string>() : null;
 
-  for (const [key, value] of Object.entries(process.env)) {
-    if (value !== undefined && BASE_ENV_KEYS.has(key.toUpperCase())) {
-      env[key] = value;
-      winKeyMap?.set(key.toUpperCase(), key);
-    }
-  }
-
-  for (const [key, value] of Object.entries(appEnv)) {
+  const setEnv = (key: string, value: string): void => {
     if (winKeyMap !== null) {
       const upper = key.toUpperCase();
       const existingKey = winKeyMap.get(upper);
@@ -77,6 +74,22 @@ export const buildChildEnv = (appEnv: Readonly<Record<string, string>>): NodeJS.
       winKeyMap.set(upper, key);
     }
     env[key] = value;
+  };
+
+  for (const [key, value] of Object.entries(process.env)) {
+    if (value !== undefined && BASE_ENV_KEYS.has(key.toUpperCase())) {
+      setEnv(key, value);
+    }
+  }
+
+  if (envFile !== undefined) {
+    for (const [key, value] of Object.entries(envFile)) {
+      setEnv(key, value);
+    }
+  }
+
+  for (const [key, value] of Object.entries(appEnv)) {
+    setEnv(key, value);
   }
 
   return env;
@@ -199,8 +212,16 @@ export class ChildProcessAdapter implements ProcessAdapter {
   }
 
   async remove(id: string): Promise<void> {
-    const record = this.getAppOrThrow(id);
+    assertValidAppId(id);
+    const record = this.apps.get(id);
+    if (record === undefined) {
+      return;
+    }
+
     await this.runExclusive(record, async () => {
+      if (record.removed) {
+        return;
+      }
       await this.stopInternal(record, record.spec.stopTimeoutMs);
       record.removed = true;
       this.apps.delete(id);
@@ -278,12 +299,24 @@ export class ChildProcessAdapter implements ProcessAdapter {
     record.exitCode = null;
 
     const { spec } = record;
+    let envFile: Record<string, string> | undefined;
+    if (spec.envFilePath !== undefined) {
+      try {
+        envFile = await readEnvFile(spec.envFilePath);
+      } catch (error) {
+        record.state = 'failed';
+        const detail = error instanceof Error ? error.message : String(error);
+        record.logStore.append('system', `Failed to load env file: ${detail}`);
+        throw error;
+      }
+    }
+
     let child: ChildProcess;
 
     try {
       child = spawn(spec.command, [...spec.args], {
         cwd: spec.cwd,
-        env: buildChildEnv(spec.env),
+        env: buildChildEnv(spec.env, envFile),
         stdio:
           spec.gracefulIpc === true
             ? ['ignore', 'pipe', 'pipe', 'ipc']
@@ -371,32 +404,43 @@ export class ChildProcessAdapter implements ProcessAdapter {
     record.state = 'stopping';
     record.logStore.append('system', `Stopping process (pid=${record.pid ?? 'unknown'})...`);
 
+    let exited = false;
+
     if (process.platform === 'win32') {
       if (record.spec.gracefulIpc === true && child.connected) {
         try {
           child.send('nhm:shutdown', () => undefined);
-          const exitedGracefully = await waitForProcessExit(child, timeoutMs);
-          if (exitedGracefully) {
-            record.state = 'stopped';
-            return;
-          }
+          exited = await waitForProcessExit(child, timeoutMs);
         } catch {}
       }
 
-      if (child.pid !== undefined) {
-        await killProcessTreeWindows(child.pid);
-        await waitForProcessExit(child, 2_000);
+      if (!exited && child.exitCode === null && child.signalCode === null) {
+        if (child.pid !== undefined) {
+          await killProcessTreeWindows(child.pid);
+        }
+        exited = await waitForProcessExit(child, 2_000);
+      } else {
+        exited = true;
       }
-      record.state = 'stopped';
-      return;
+    } else {
+      child.kill('SIGTERM');
+      exited = await waitForProcessExit(child, timeoutMs);
+      if (!exited) {
+        record.logStore.append('system', 'Grace period exceeded; sending SIGKILL.');
+        child.kill('SIGKILL');
+        exited = await waitForProcessExit(child, 2_000);
+      }
     }
 
-    child.kill('SIGTERM');
-    const exited = await waitForProcessExit(child, timeoutMs);
-    if (!exited) {
-      record.logStore.append('system', 'Grace period exceeded; sending SIGKILL.');
-      child.kill('SIGKILL');
-      await waitForProcessExit(child, 2_000);
+    if (!exited && record.child === child) {
+      record.state = 'failed';
+      record.logStore.append(
+        'system',
+        `Process (pid=${record.pid ?? 'unknown'}) did not exit after forced termination.`,
+      );
+      throw new Error(
+        `Process "${record.spec.id}" (pid=${record.pid ?? 'unknown'}) did not exit after forced termination.`,
+      );
     }
 
     record.state = 'stopped';

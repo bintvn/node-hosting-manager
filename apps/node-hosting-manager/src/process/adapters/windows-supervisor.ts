@@ -13,6 +13,7 @@ import type {
   ProcessState,
   ProcessStatus,
 } from '../types.js';
+import { writeJsonAtomic } from '../utils/atomic-json.js';
 import { hasErrnoCode, runCommand } from '../utils/exec.js';
 import { assertValidAppId, assertValidSpec } from '../validators.js';
 import { getSupervisorPaths, restrictWindowsDirAcl } from './windows-supervisor-worker.js';
@@ -105,17 +106,6 @@ const writeTokenAtomic = async (tokenPath: string, token: string): Promise<void>
   try {
     await writeFile(tmpPath, `${token}\n`, { encoding: 'utf-8', mode: 0o600 });
     await rename(tmpPath, tokenPath);
-  } catch (error) {
-    await unlink(tmpPath).catch(() => undefined);
-    throw error;
-  }
-};
-
-const writeJsonAtomic = async (filePath: string, data: unknown): Promise<void> => {
-  const tmpPath = `${filePath}.tmp.${process.pid}.${Date.now()}`;
-  try {
-    await writeFile(tmpPath, JSON.stringify(data, null, 2), { encoding: 'utf-8', mode: 0o600 });
-    await rename(tmpPath, filePath);
   } catch (error) {
     await unlink(tmpPath).catch(() => undefined);
     throw error;
@@ -412,7 +402,8 @@ export class WindowsSupervisorAdapter implements ProcessAdapter {
       entries = parsed;
     } catch (error) {
       if (hasErrnoCode(error, 'ENOENT')) {
-        throw new Error(`App "${id}" is not registered.`);
+        await rm(join(this.paths.logsDir, id), { recursive: true, force: true });
+        return;
       }
       throw error;
     }
@@ -423,11 +414,10 @@ export class WindowsSupervisorAdapter implements ProcessAdapter {
       return !(isPlainObject(spec) && spec['id'] === id);
     });
 
-    if (filtered.length === entries.length) {
-      throw new Error(`App "${id}" is not registered.`);
+    if (filtered.length !== entries.length) {
+      await writeJsonAtomic(this.paths.statePath, filtered);
     }
 
-    await writeJsonAtomic(this.paths.statePath, filtered);
     await rm(join(this.paths.logsDir, id), { recursive: true, force: true });
   }
 

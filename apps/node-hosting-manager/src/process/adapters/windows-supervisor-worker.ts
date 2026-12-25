@@ -1,11 +1,13 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createHash, timingSafeEqual } from 'node:crypto';
-import { mkdir, readFile, rename, unlink, writeFile, appendFile } from 'node:fs/promises';
+import { appendFile, mkdir, readFile, rm, unlink, writeFile } from 'node:fs/promises';
 import net, { type Socket } from 'node:net';
 import { userInfo } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import type { AppProcessSpec, ProcessState, ProcessStatus, ResourceLimits } from '../types.js';
+import { writeJsonAtomic } from '../utils/atomic-json.js';
+import { readEnvFile } from '../utils/env-file.js';
 import { hasErrnoCode, runCommand } from '../utils/exec.js';
 import { AppLogStore } from '../utils/log-store.js';
 import { assertValidAppId, assertValidSpec } from '../validators.js';
@@ -202,17 +204,6 @@ const parseRpcRequest = (line: string): RpcRequest => {
   return { id, token, method, params: parsed['params'] };
 };
 
-const writeJsonAtomic = async (filePath: string, data: unknown): Promise<void> => {
-  const tmpPath = `${filePath}.tmp.${process.pid}.${Date.now()}`;
-  try {
-    await writeFile(tmpPath, JSON.stringify(data, null, 2), { encoding: 'utf-8', mode: 0o600 });
-    await rename(tmpPath, filePath);
-  } catch (error) {
-    await unlink(tmpPath).catch(() => undefined);
-    throw error;
-  }
-};
-
 const sendJsonLine = (socket: Socket, payload: unknown): void => {
   if (!socket.destroyed && socket.writable) {
     socket.write(`${JSON.stringify(payload)}\n`);
@@ -340,11 +331,23 @@ export const runWindowsSupervisorWorker = async (
     record.exitCode = null;
 
     const { spec } = record;
+    let envFile: Record<string, string> | undefined;
+    if (spec.envFilePath !== undefined) {
+      try {
+        envFile = await readEnvFile(spec.envFilePath);
+      } catch (error) {
+        record.state = 'failed';
+        const detail = error instanceof Error ? error.message : String(error);
+        record.logStore.append('system', `Failed to load env file: ${detail}`);
+        throw error;
+      }
+    }
+
     let child: ChildProcess;
     try {
       child = spawn(spec.command, [...spec.args], {
         cwd: spec.cwd,
-        env: buildChildEnv(spec.env),
+        env: buildChildEnv(spec.env, envFile),
         stdio:
           spec.gracefulIpc === true
             ? ['ignore', 'pipe', 'pipe', 'ipc']
@@ -430,32 +433,44 @@ export const runWindowsSupervisorWorker = async (
     record.state = 'stopping';
     record.logStore.append('system', `Stopping process (pid=${record.pid ?? 'unknown'})...`);
 
+    let exited = false;
+
     if (process.platform === 'win32') {
       if (record.spec.gracefulIpc === true && child.connected) {
         try {
           child.send('nhm:shutdown', () => undefined);
-          const exitedGracefully = await waitForProcessExit(child, timeoutMs);
-          if (exitedGracefully) {
-            record.state = 'stopped';
-            return;
-          }
+          exited = await waitForProcessExit(child, timeoutMs);
         } catch {}
       }
 
-      if (child.pid !== undefined) {
-        await killProcessTreeWindows(child.pid);
-        await waitForProcessExit(child, 2_000);
+      if (!exited && child.exitCode === null && child.signalCode === null) {
+        if (child.pid !== undefined) {
+          await killProcessTreeWindows(child.pid);
+        }
+        exited = await waitForProcessExit(child, 2_000);
+      } else {
+        exited = true;
       }
-      record.state = 'stopped';
-      return;
+    } else {
+      child.kill('SIGTERM');
+      exited = await waitForProcessExit(child, timeoutMs);
+      if (!exited) {
+        child.kill('SIGKILL');
+        exited = await waitForProcessExit(child, 2_000);
+      }
     }
 
-    child.kill('SIGTERM');
-    const exited = await waitForProcessExit(child, timeoutMs);
-    if (!exited) {
-      child.kill('SIGKILL');
-      await waitForProcessExit(child, 2_000);
+    if (!exited && record.child === child) {
+      record.state = 'failed';
+      record.logStore.append(
+        'system',
+        `Process (pid=${record.pid ?? 'unknown'}) did not exit after forced termination.`,
+      );
+      throw new Error(
+        `Process "${record.spec.id}" (pid=${record.pid ?? 'unknown'}) did not exit after forced termination.`,
+      );
     }
+
     record.state = 'stopped';
   };
 
@@ -495,9 +510,19 @@ export const runWindowsSupervisorWorker = async (
       const parsed: unknown = JSON.parse(content);
       if (!Array.isArray(parsed)) return;
 
-      for (const item of parsed) {
+      for (let i = 0; i < parsed.length; i += 1) {
+        const item: unknown = parsed[i];
         if (!isPlainObject(item)) continue;
-        const spec = parseAppProcessSpec(item['spec']);
+
+        let spec: AppProcessSpec;
+        try {
+          spec = parseAppProcessSpec(item['spec']);
+        } catch (error) {
+          const detail = error instanceof Error ? error.message : String(error);
+          await logWorkerError(`Skipping invalid persisted app entry at index ${i}: ${detail}`);
+          continue;
+        }
+
         const desiredState = item['desiredState'] === 'running' ? 'running' : 'stopped';
         const record = registerRecord(spec, desiredState);
         if (desiredState === 'running') {
@@ -621,8 +646,16 @@ export const runWindowsSupervisorWorker = async (
         case 'remove': {
           const id = params['id'];
           if (typeof id !== 'string') throw new Error('Missing app id.');
-          const record = getAppOrThrow(id);
+          assertValidAppId(id);
+          const record = apps.get(id);
+          if (record === undefined) {
+            await rm(join(paths.logsDir, id), { recursive: true, force: true });
+            sendJsonLine(socket, { id: req.id, ok: true, result: null });
+            socket.end();
+            return;
+          }
           await runExclusive(record, async () => {
+            if (record.removed) return;
             record.desiredState = 'stopped';
             await stopInternal(record, record.spec.stopTimeoutMs);
             record.removed = true;

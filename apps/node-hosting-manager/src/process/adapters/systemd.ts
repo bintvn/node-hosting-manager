@@ -24,12 +24,18 @@ export type SystemdAdapterOptions = {
   readonly sliceName?: string;
 };
 
+type ParsedJournalEntry = {
+  readonly entry: LogEntry;
+  readonly timestampMs: number | null;
+};
+
 const UNIT_PREFIX = 'nhm-app-';
 const UNIT_SUFFIX = '.service';
 const UNIT_FILE_REGEX = /^nhm-app-([a-z0-9][a-z0-9_-]{0,48})\.service$/;
 const DIGITS_REGEX = /^\d+$/;
 const DEFAULT_SLICE = 'nhm_apps.slice';
 const SLICE_NAME_REGEX = /^[a-z0-9][a-z0-9_]{0,31}\.slice$/;
+const MAX_STDERR_CHARS = 4_096;
 
 const SYSTEMCTL_PROPS = [
   'Id',
@@ -42,6 +48,9 @@ const SYSTEMCTL_PROPS = [
   'ActiveEnterTimestamp',
   'ExecMainStatus',
 ].join(',');
+
+const isPlainObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const assertNoLineBreaks = (value: string, field: string): void => {
   if (value.includes('\r') || value.includes('\n') || value.includes('\0')) {
@@ -106,21 +115,26 @@ const parseOptionalUint = (raw: string | undefined): number | null => {
 };
 
 const parseSystemdTimestamp = (raw: string | undefined): string | null => {
-  if (raw === undefined || raw.trim().length === 0) return null;
-  const ms = Date.parse(raw);
+  if (raw === undefined) return null;
+  const trimmed = raw.trim();
+  if (trimmed.length === 0 || trimmed === 'n/a') return null;
+  const ms = Date.parse(trimmed);
   return Number.isNaN(ms) ? null : new Date(ms).toISOString();
 };
 
-const formatJournalSince = (since: Date | string): string => {
+const parseSinceDate = (since: Date | string): Date => {
   const date = since instanceof Date ? since : new Date(since);
   if (Number.isNaN(date.getTime())) {
     throw new Error(`Invalid log "since" timestamp: ${String(since)}`);
   }
-  return date
+  return date;
+};
+
+const formatJournalSince = (date: Date): string =>
+  date
     .toISOString()
     .replace('T', ' ')
     .replace(/\.\d{3}Z$/, ' UTC');
-};
 
 const parseJournalMessage = (raw: unknown): string => {
   if (typeof raw === 'string') return raw;
@@ -140,27 +154,33 @@ const parseJournalStream = (parsed: Record<string, unknown>): LogEntry['stream']
   return 'stdout';
 };
 
-const parseJournalLine = (line: string): LogEntry | null => {
+const parseJournalLine = (line: string): ParsedJournalEntry | null => {
   const trimmed = line.trim();
   if (trimmed.length === 0) return null;
 
   try {
     const parsed: unknown = JSON.parse(trimmed);
-    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return null;
-    const record = parsed as Record<string, unknown>;
+    if (!isPlainObject(parsed)) return null;
 
-    const tsRaw = record['__REALTIME_TIMESTAMP'];
-    let timestamp: string;
+    const tsRaw = parsed['__REALTIME_TIMESTAMP'];
+    let timestampMs: number | null = null;
     if (typeof tsRaw === 'string' && DIGITS_REGEX.test(tsRaw)) {
-      timestamp = new Date(Math.floor(Number(tsRaw) / 1000)).toISOString();
-    } else {
-      timestamp = new Date().toISOString();
+      const rawUs = Number(tsRaw);
+      if (Number.isSafeInteger(rawUs)) {
+        timestampMs = Math.floor(rawUs / 1000);
+      }
     }
 
+    const timestamp =
+      timestampMs !== null ? new Date(timestampMs).toISOString() : new Date().toISOString();
+
     return {
-      timestamp,
-      stream: parseJournalStream(record),
-      message: parseJournalMessage(record['MESSAGE']),
+      entry: {
+        timestamp,
+        stream: parseJournalStream(parsed),
+        message: parseJournalMessage(parsed['MESSAGE']),
+      },
+      timestampMs,
     };
   } catch {
     return null;
@@ -310,6 +330,7 @@ export class SystemdAdapter implements ProcessAdapter {
       ...this.scopeArgs,
       'show',
       `--property=${SYSTEMCTL_PROPS}`,
+      '--timestamp=utc',
       '--no-pager',
       unitName,
     ]);
@@ -331,6 +352,7 @@ export class SystemdAdapter implements ProcessAdapter {
       ...this.scopeArgs,
       'show',
       `--property=${SYSTEMCTL_PROPS}`,
+      '--timestamp=utc',
       '--no-pager',
       ...unitNames,
     ]);
@@ -354,8 +376,12 @@ export class SystemdAdapter implements ProcessAdapter {
     const signal = options?.signal;
     if (signal?.aborted) return;
 
-    const tail = Math.max(0, Math.floor(options?.tail ?? 100));
+    const rawTail = options?.tail ?? 100;
+    const tail = Number.isFinite(rawTail) ? Math.max(0, Math.floor(rawTail)) : 100;
     const follow = options?.follow ?? false;
+    const sinceDate = options?.since !== undefined ? parseSinceDate(options.since) : undefined;
+    const sinceMs = sinceDate?.getTime();
+
     const args: string[] = [
       ...this.scopeArgs,
       '-u',
@@ -366,8 +392,9 @@ export class SystemdAdapter implements ProcessAdapter {
       'json',
       '--no-pager',
     ];
-    if (options?.since !== undefined) {
-      args.push('--since', formatJournalSince(options.since));
+    if (sinceDate !== undefined) {
+      // Narrow the journalctl query by whole UTC second, then filter sub-second precision below.
+      args.push('--since', formatJournalSince(sinceDate));
     }
     if (follow) args.push('-f');
 
@@ -377,7 +404,9 @@ export class SystemdAdapter implements ProcessAdapter {
       windowsHide: true,
     });
 
+    let abortedByConsumer = false;
     const onAbort = () => {
+      abortedByConsumer = true;
       child.kill('SIGTERM');
     };
     signal?.addEventListener('abort', onAbort, { once: true });
@@ -386,6 +415,8 @@ export class SystemdAdapter implements ProcessAdapter {
     let notify: (() => void) | null = null;
     let finished = false;
     let spawnError: Error | null = null;
+    let stderrText = '';
+    let stderrTruncated = false;
 
     const wake = () => {
       if (notify !== null) {
@@ -395,13 +426,31 @@ export class SystemdAdapter implements ProcessAdapter {
       }
     };
 
+    child.stderr.setEncoding('utf-8');
+    child.stderr.on('data', (chunk: Buffer | string) => {
+      if (stderrText.length >= MAX_STDERR_CHARS) {
+        stderrTruncated = true;
+        return;
+      }
+      const text = typeof chunk === 'string' ? chunk : chunk.toString('utf-8');
+      const remaining = MAX_STDERR_CHARS - stderrText.length;
+      if (text.length > remaining) {
+        stderrText += text.slice(0, remaining);
+        stderrTruncated = true;
+      } else {
+        stderrText += text;
+      }
+    });
+
     const reader = createInterface({ input: child.stdout, crlfDelay: Infinity });
     reader.on('line', (line) => {
-      const entry = parseJournalLine(line);
-      if (entry !== null) {
-        queue.push(entry);
-        wake();
+      const parsed = parseJournalLine(line);
+      if (parsed === null) return;
+      if (sinceMs !== undefined && (parsed.timestampMs === null || parsed.timestampMs < sinceMs)) {
+        return;
       }
+      queue.push(parsed.entry);
+      wake();
     });
 
     child.once('error', (error) => {
@@ -410,7 +459,22 @@ export class SystemdAdapter implements ProcessAdapter {
       wake();
     });
 
-    child.once('close', () => {
+    child.once('close', (code, exitSignal) => {
+      if (!abortedByConsumer && !signal?.aborted && spawnError === null) {
+        if (code !== null && code !== 0) {
+          const trimmed = stderrText.trim();
+          const detail =
+            trimmed.length > 0
+              ? `${trimmed}${stderrTruncated ? '... [truncated]' : ''}`
+              : `exit code ${code}`;
+          spawnError = new Error(`journalctl failed (code=${code}): ${detail}`);
+        } else if (code === null && exitSignal !== null) {
+          const trimmed = stderrText.trim();
+          const detail =
+            trimmed.length > 0 ? `: ${trimmed}${stderrTruncated ? '... [truncated]' : ''}` : '';
+          spawnError = new Error(`journalctl terminated by signal ${exitSignal}${detail}`);
+        }
+      }
       finished = true;
       wake();
     });
@@ -436,6 +500,7 @@ export class SystemdAdapter implements ProcessAdapter {
       signal?.removeEventListener('abort', onAbort);
       reader.close();
       if (child.exitCode === null && child.signalCode === null) {
+        abortedByConsumer = true;
         child.kill('SIGTERM');
       }
     }
@@ -473,7 +538,7 @@ export class SystemdAdapter implements ProcessAdapter {
     }
   }
 
-  private renderUnit(spec: AppProcessSpec, managedEnvPath?: string): string {
+  private renderUnit(spec: AppProcessSpec, managedEnvPath?: string | undefined): string {
     const execParts = [
       escapeExecToken(spec.command, 'command'),
       ...spec.args.map((arg, index) => escapeExecToken(arg, `args[${index}]`)),
@@ -486,6 +551,7 @@ export class SystemdAdapter implements ProcessAdapter {
       `ExecStart=${execParts.join(' ')}`,
     ];
 
+    // Emit spec.envFilePath before managedEnvPath so inline env overrides file values and missing files fail fast.
     if (spec.envFilePath !== undefined) {
       serviceLines.push(`EnvironmentFile=${escapeSpecifiers(spec.envFilePath)}`);
     }

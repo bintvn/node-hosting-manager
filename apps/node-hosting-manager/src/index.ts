@@ -3,19 +3,18 @@
 import { Command } from 'commander';
 import pkg from '../package.json' with { type: 'json' };
 import serve from './commands/serve.js';
-import { createConfig } from './core/config.js';
 import { existsSync } from 'fs';
 import setup from './commands/setup.js';
+import { createConfig, defaultConfig } from './core/config';
 
 (async () => {
   try {
-    const config = await createConfig();
     const program = new Command();
 
     program
       .name('nhm')
       .description(
-        'A self-hosted Node.js web hosting control panel for managing servers, domains, websites, and user accounts.',
+        'NHM (Node Hosting Manager) A self-hosted Node.js web hosting control panel for managing servers, domains, websites, and user accounts.',
       )
       .version(pkg.version, '-v, --version', 'Display the current version')
       .helpOption('-h, --help', 'Display help for command');
@@ -24,6 +23,8 @@ import setup from './commands/setup.js';
       .command('serve')
       .description('Start the Node Hosting Manager server')
       .action(async () => {
+        const config = await createConfig();
+
         if (!existsSync(config.configFilePath)) {
           console.error('Please run `nhm setup` first to configure host, port, etc.');
 
@@ -37,7 +38,7 @@ import setup from './commands/setup.js';
       .command('setup')
       .description('Setup NHM')
       .action(async () => {
-        await setup(config);
+        await setup(defaultConfig);
       });
 
     await program.parseAsync();

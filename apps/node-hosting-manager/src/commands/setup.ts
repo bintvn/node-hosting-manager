@@ -1,5 +1,5 @@
 import { intro, outro, text, confirm, isCancel, cancel } from '@clack/prompts';
-import type { Config } from '../core/config.js';
+import type { DefaultConfig } from '../core/config.js';
 import { writeFile } from 'node:fs/promises';
 import { mkdir } from 'node:fs/promises';
 
@@ -8,10 +8,10 @@ function cancelled() {
   process.exit(0);
 }
 
-const setup = async (config: Config) => {
+const setup = async (defaultConfig: DefaultConfig) => {
   console.clear();
 
-  intro('Node Hosting Manager Setup');
+  intro('NHM (Node Hosting Manager Setup)');
 
   const host = await text({
     message: 'What host to listen?',
@@ -37,8 +37,8 @@ const setup = async (config: Config) => {
 
   const ok = await confirm({ message: 'Continue?' });
 
-  await mkdir(config.configDirPath, { recursive: true });
-  await writeFile(config.configFilePath, JSON.stringify({ host, port }, null, 2));
+  await mkdir(defaultConfig.configDirPath, { recursive: true });
+  await writeFile(defaultConfig.configFilePath, JSON.stringify({ host, port }, null, 2));
 
   outro(ok ? "You're all set!\n\n run `nhm serve` to start the server." : 'Stopped.');
 

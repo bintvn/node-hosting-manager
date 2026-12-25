@@ -38,7 +38,7 @@ import { createConfig, defaultConfig } from './core/config.js';
       .command('setup')
       .description('Setup NHM')
       .action(async () => {
-        await setup(defaultConfig);
+        await setup(defaultConfig, pkg.version);
       });
 
     await program.parseAsync();

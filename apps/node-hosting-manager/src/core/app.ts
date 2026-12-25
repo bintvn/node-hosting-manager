@@ -1,7 +1,7 @@
 import { Minahasa } from 'minahasa';
 import type { Config } from './config.js';
 import { join } from 'node:path';
-import type { DB } from './db.js';
+import type { DB } from './db/index.js';
 import { adminRouter, clientRouter } from './routers/index.js';
 
 const createApp = (config: Config, _db: DB, publicDir: string) => {

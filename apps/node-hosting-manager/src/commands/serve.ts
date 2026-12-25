@@ -1,6 +1,6 @@
 import createApp from '../core/app.js';
 import type { Config } from '../core/config.js';
-import db from '../core/db.js';
+import db from '../core/db/index.js';
 import { createProcessAdapter } from '../process/resolve.js';
 
 const serve = async (config: Config, publicDir: string) => {

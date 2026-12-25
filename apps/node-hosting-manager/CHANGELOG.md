@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `since` timestamp parsing, validation, and filtering in `AppLogStore`, plus RPC forwarding and validation in the Windows supervisor client and worker.
 - Minimal `.env` file parser (`utils/env-file.ts`) with fail-fast read errors and consistent `spec.envFilePath` support across `child-process` and `windows-supervisor-worker` (inline env overrides file values).
 - Shared `writeJsonAtomic` helper (`utils/atomic-json.ts`) used by both Windows supervisor client and worker.
+- Implement database node:sqlite
 
 ### Fixed
 

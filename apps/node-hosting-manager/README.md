@@ -23,21 +23,28 @@ cd node-hosting-manager
 bun install
 ```
 
-Development for node-hosting-manager backend
+### Setup development for node-hosting-manager backend
+
+```bash
+cd apps/node-hosting-manager
+bun dev:setup
+```
+
+### Development for node-hosting-manager backend
 
 ```bash
 cd apps/node-hosting-manager
 bun dev:serve
 ```
 
-Development for dashboard frontend
+### Development for dashboard frontend
 
 ```bash
 cd apps/dashboard
 bun dev
 ```
 
-Development for client frontend
+### Development for client frontend
 
 ```bash
 cd apps/client

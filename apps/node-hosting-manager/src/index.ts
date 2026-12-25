@@ -5,7 +5,7 @@ import pkg from '../package.json' with { type: 'json' };
 import serve from './commands/serve.js';
 import { existsSync } from 'fs';
 import setup from './commands/setup.js';
-import { createConfig, defaultConfig } from './core/config';
+import { createConfig, defaultConfig } from './core/config.js';
 
 (async () => {
   try {

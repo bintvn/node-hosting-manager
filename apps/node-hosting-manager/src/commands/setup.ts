@@ -15,11 +15,8 @@ const setup = async (defaultConfig: DefaultConfig) => {
 
   const host = await text({
     message: 'What host to listen?',
-    placeholder: 'localhost or 127.0.0.1',
+    placeholder: '127.0.0.1',
     defaultValue: '127.0.0.1',
-    validate(value) {
-      if (!value) return 'Host is required!';
-    },
   });
 
   if (isCancel(host)) return cancelled();
@@ -28,9 +25,6 @@ const setup = async (defaultConfig: DefaultConfig) => {
     message: 'What port to listen?',
     placeholder: '8000',
     defaultValue: '8000',
-    validate(value) {
-      if (!value) return 'Host is required!';
-    },
   });
 
   if (isCancel(port)) return cancelled();
@@ -38,9 +32,20 @@ const setup = async (defaultConfig: DefaultConfig) => {
   const ok = await confirm({ message: 'Continue?' });
 
   await mkdir(defaultConfig.configDirPath, { recursive: true });
-  await writeFile(defaultConfig.configFilePath, JSON.stringify({ host, port }, null, 2));
+  await writeFile(
+    defaultConfig.configFilePath,
+    JSON.stringify({ host, port: parseInt(port, 10) }, null, 2),
+  );
 
-  outro(ok ? "You're all set!\n\n run `nhm serve` to start the server." : 'Stopped.');
+  let message = '';
+
+  if (process.env['NODE_ENV'] === 'development') {
+    message = "You're all set!\n\n Press CTRL+C run `bun dev:serve` to start the server.";
+  } else {
+    message = "You're all set!\n\n run `nhm serve` to start the server.";
+  }
+
+  outro(ok ? message : 'Stopped.');
 
   process.exit(0);
 };

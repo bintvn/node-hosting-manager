@@ -1,7 +1,23 @@
 {
   "prettier": {
-    "allowed": true
+    "allowed": true,
   },
   "format_on_save": "on",
-  "formatter": "prettier"
+  "formatter": "prettier",
+  "lsp": {
+    "vtsls": {
+      "settings": {
+        "typescript": {
+          "preferences": {
+            "importModuleSpecifierEnding": "js",
+          },
+        },
+        "javascript": {
+          "preferences": {
+            "importModuleSpecifierEnding": "js",
+          },
+        },
+      },
+    },
+  },
 }

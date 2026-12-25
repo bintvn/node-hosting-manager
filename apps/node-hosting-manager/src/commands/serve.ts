@@ -1,9 +1,11 @@
 import createApp from '../core/app.js';
 import type { Config } from '../core/config.js';
 import db from '../core/db.js';
+import { createProcessAdapter } from '../process/resolve.js';
 
 const serve = async (config: Config, publicDir: string) => {
   await db.initialize();
+  const processAdapter = createProcessAdapter({ configDirPath: config.configDirPath });
   const app = createApp(config, db, publicDir);
 
   let isShuttingDown = false;
@@ -24,6 +26,7 @@ const serve = async (config: Config, publicDir: string) => {
     try {
       console.log(`\nReceived ${signal}. Shutting down...`);
       await app.shutdown();
+      await processAdapter.dispose();
       console.log('Closing database...');
       await db.destroy();
       console.log('Closing database... Done');

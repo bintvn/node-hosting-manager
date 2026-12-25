@@ -15,7 +15,7 @@ const INDENT = '  ';
 const SUBTITLE_LEFT = 'Self-Hosted Control Panel';
 const SUBTITLE_RIGHT = 'Servers • Domains • Websites • Users';
 const RAW_SUBTITLE = `${SUBTITLE_LEFT}  │  ${SUBTITLE_RIGHT}`;
-const CONTENT_WIDTH = Math.max(WORDMARK_WIDTH, RAW_SUBTITLE.length); // 66 kolom (68 dgn indent)
+const CONTENT_WIDTH = Math.max(WORDMARK_WIDTH, RAW_SUBTITLE.length);
 
 const USE_COLOR = process.env['NO_COLOR'] === undefined && process.env['FORCE_COLOR'] !== '0';
 

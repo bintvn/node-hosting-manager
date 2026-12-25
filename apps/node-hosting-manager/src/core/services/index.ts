@@ -1,0 +1,36 @@
+export {
+  createAppService,
+  type AppActionOptions,
+  type AppEnvVarEntry,
+  type AppService,
+  type AppServiceDependencies,
+  type AppWithStatus,
+  type CreateAppServiceInput,
+  type DeployAppOptions,
+  type ListAppsServiceOptions,
+  type ReconcileFailure,
+  type ReconcileResult,
+  type ServiceLogger,
+  type SetAppEnvInput,
+  type StopAppOptions,
+  type UpdateAppServiceInput,
+} from './app-service.js';
+export {
+  DEFAULT_STOP_TIMEOUT_MS,
+  assertValidEnvEntry,
+  buildAppProcessSpec,
+  decryptEnvMap,
+  validateAppId,
+  type BuildAppProcessSpecOptions,
+} from './app-spec.js';
+export {
+  AppConflictError,
+  AppNotFoundError,
+  AppValidationError,
+  EnvVarNotFoundError,
+  ServerNotFoundError,
+  ServiceError,
+  UserNotFoundError,
+  isServiceError,
+  type ServiceErrorCode,
+} from './errors.js';

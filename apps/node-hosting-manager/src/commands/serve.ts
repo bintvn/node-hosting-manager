@@ -1,11 +1,20 @@
 import createApp from '../core/app.js';
 import type { Config } from '../core/config.js';
 import db from '../core/db/index.js';
+import { createRepositories } from '../core/db/repositories/index.js';
+import { createAppService } from '../core/services/index.js';
 import { createProcessAdapter } from '../process/resolve.js';
 
 const serve = async (config: Config, publicDir: string) => {
   await db.initialize();
+  const repositories = createRepositories(db.getConnection());
   const processAdapter = createProcessAdapter({ configDirPath: config.configDirPath });
+  const appService = createAppService({
+    db,
+    repositories,
+    processAdapter,
+    defaultStopTimeoutMs: config.shutdownTimeout,
+  });
   const app = createApp(config, db, publicDir);
 
   let isShuttingDown = false;
@@ -47,8 +56,14 @@ const serve = async (config: Config, publicDir: string) => {
   });
 
   try {
+    await appService.reconcile();
     await app.listen();
   } catch (error) {
+    try {
+      await processAdapter.dispose();
+    } catch (disposeError) {
+      console.error('Error disposing process adapter:', disposeError);
+    }
     await db.destroy();
     throw error;
   }
